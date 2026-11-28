@@ -1,7 +1,7 @@
-"""Cleaning v0: raw Inside Airbnb listings -> DataFrame that follows docs/data_contract.md.
+"""Cleaning: raw Inside Airbnb listings -> numbers and simple categories.
 
-This is a first, simple version so the pipeline work can start in parallel.
-The column names and types it returns are the contract; the rules inside can be refined.
+- clean_candidates(raw): the 52 candidate features, translated only (no feature selection).
+- clean(raw): the same, keeping only the 16 features of docs/data_contract.md.
 
 Important: nothing here is "learned" from the data (no medians, no top-N computed
 on the data). Missing values stay null and are imputed later by an Imputer inside the
@@ -9,7 +9,8 @@ Pipeline, fit on the training set only. This avoids data leakage.
 
 Usage from a notebook in notebooks/:
     import sys; sys.path.append("..")
-    from src.cleaning import clean
+    from src.cleaning import clean_candidates, clean
+    df_candidates = clean_candidates(raw)
     df_clean = clean(raw)
 """
 from pyspark.sql import DataFrame, functions as F
@@ -85,54 +86,120 @@ def _count_amenities(col):
     return F.when(items.isNull(), None).otherwise(F.size(items))
 
 
-def clean(raw: DataFrame) -> DataFrame:
-    """Apply the data contract to a raw DataFrame read as strings."""
-    df = (raw
-          .withColumn("id", F.col("id").cast("long"))
-          .withColumn("price", _parse_price(F.col("price")))
-          # The target is required: rows without a price cannot be used for training.
-          .filter(F.col("price").isNotNull())
-          .filter(F.col("price").between(PRICE_MIN, PRICE_MAX))
-          .withColumn("label", F.log(F.col("price")))
+def _keep_priced_rows(raw: DataFrame) -> DataFrame:
+    """Row rules: cast id, parse the price, keep rows with a price between PRICE_MIN and PRICE_MAX, add label = log(price)."""
+    return (raw
+            .withColumn("id", F.col("id").cast("long"))
+            .withColumn("price", _parse_price(F.col("price")))
+            # The target is required: rows without a price cannot be used for training.
+            .filter(F.col("price").isNotNull())
+            .filter(F.col("price").between(PRICE_MIN, PRICE_MAX))
+            .withColumn("label", F.log(F.col("price"))))
 
-          # Size and capacity
-          .withColumn("accommodates", F.col("accommodates").cast("int"))
-          .withColumn("bedrooms", F.col("bedrooms").cast("double"))
-          .withColumn("beds", F.col("beds").cast("double"))
-          .withColumn("bathrooms", _parse_bathrooms(F.col("bathrooms_text")))
 
-          # Categories
-          .withColumn("property_type",
-                      F.when(F.col("property_type").isin(TOP_PROPERTY_TYPES), F.col("property_type"))
-                       .otherwise("Other"))
+# ---------------------------------------------------------------------------
+# Candidate cleaning: the 52 candidate columns kept by the Stage 1 cut.
+# It only TRANSLATES columns (text -> numbers / simple categories) and chooses no feature.
+# The choice is made later by the RF elimination (src/feature_selection.py).
+# ---------------------------------------------------------------------------
 
-          # Location
-          .withColumn("latitude", F.col("latitude").cast("double"))
-          .withColumn("longitude", F.col("longitude").cast("double"))
-          .withColumn("dist_center_km", _haversine_km(F.col("latitude"), F.col("longitude")))
+# Whole numbers: counts, nights, days of availability.
+CANDIDATE_INT_COLUMNS = [
+    "accommodates",
+    "minimum_nights", "maximum_nights",
+    "minimum_minimum_nights", "maximum_minimum_nights",
+    "minimum_maximum_nights", "maximum_maximum_nights",
+    "availability_30", "availability_60", "availability_90", "availability_365", "availability_eoy",
+    "number_of_reviews", "number_of_reviews_ltm", "number_of_reviews_l30d", "number_of_reviews_ly",
+    "host_listings_count", "calculated_host_listings_count",
+    "calculated_host_listings_count_entire_homes",
+    "calculated_host_listings_count_private_rooms",
+    "calculated_host_listings_count_shared_rooms",
+]
 
-          # Reputation
-          .withColumn("review_scores_rating", F.col("review_scores_rating").cast("double"))
-          .withColumn("number_of_reviews", F.col("number_of_reviews").cast("int"))
-          .withColumn("host_is_superhost", _t_f_to_int(F.col("host_is_superhost")))
+# Decimal numbers. The review scores are null when the listing has no review yet.
+CANDIDATE_DOUBLE_COLUMNS = [
+    "bedrooms", "beds", "latitude", "longitude",
+    "minimum_nights_avg_ntm", "maximum_nights_avg_ntm",
+    "reviews_per_month",
+    "review_scores_rating", "review_scores_accuracy", "review_scores_cleanliness",
+    "review_scores_checkin", "review_scores_communication", "review_scores_location",
+    "review_scores_value",
+]
 
-          # Rules and availability
-          .withColumn("minimum_nights", F.col("minimum_nights").cast("int"))
+# "t" / "f" flags -> 1 / 0.
+CANDIDATE_T_F_COLUMNS = [
+    "host_is_superhost", "host_has_profile_pic", "host_identity_verified", "has_availability",
+]
+
+# Few distinct values: kept as strings, indexed later by StringIndexer.
+CANDIDATE_CATEGORICAL_COLUMNS = ["room_type", "property_type", "neighbourhood_cleansed"]
+
+# Still raw text. To be converted or dropped after the first RF run (decided with B).
+CANDIDATE_UNDECIDED_COLUMNS = ["host_location", "license", "first_review", "last_review"]
+
+# Numeric columns built by clean_candidates() from other columns.
+CANDIDATE_DERIVED_COLUMNS = [
+    "bathrooms",          # from bathrooms_text
+    "n_amenities",        # from amenities
+    "dist_center_km",     # from latitude, longitude
+    "host_years_as_user", # from hosts_time_as_user_years + _months
+    "host_years_as_host", # from hosts_time_as_host_years + _months
+    "has_reviews",        # 1 if number_of_reviews > 0
+]
+
+# What the RF / build_preprocessing() receive.
+CANDIDATE_NUMERIC_COLUMNS = (CANDIDATE_INT_COLUMNS + CANDIDATE_DOUBLE_COLUMNS
+                             + CANDIDATE_T_F_COLUMNS + CANDIDATE_DERIVED_COLUMNS)
+
+
+def clean_candidates(raw: DataFrame) -> DataFrame:
+    """Translate the 52 candidate columns of a raw DataFrame read as strings.
+
+    Same rows as clean(). Returns id, price, label, then every candidate column:
+    numeric ones as int/double, categorical and undecided ones as strings.
+    """
+    df = _keep_priced_rows(raw)
+
+    # Plain casts: all these columns hold clean numbers (checked on the sample).
+    df = df.withColumns({c: F.col(c).cast("int") for c in CANDIDATE_INT_COLUMNS})
+    df = df.withColumns({c: F.col(c).cast("double") for c in CANDIDATE_DOUBLE_COLUMNS})
+    df = df.withColumns({c: _t_f_to_int(F.col(c)) for c in CANDIDATE_T_F_COLUMNS})
+
+    df = (df
           # Cap long stays. (F.least would turn null into the cap, so use when instead.)
           .withColumn("minimum_nights",
                       F.when(F.col("minimum_nights") > MIN_NIGHTS_CAP, MIN_NIGHTS_CAP)
                        .otherwise(F.col("minimum_nights")))
-          .withColumn("availability_365", F.col("availability_365").cast("int"))
+          .withColumn("property_type",
+                      F.when(F.col("property_type").isin(TOP_PROPERTY_TYPES), F.col("property_type"))
+                       .otherwise("Other"))
 
-          # Amenities
+          # Derived columns
+          .withColumn("bathrooms", _parse_bathrooms(F.col("bathrooms_text")))
           .withColumn("n_amenities", _count_amenities(F.col("amenities")))
+          .withColumn("dist_center_km", _haversine_km(F.col("latitude"), F.col("longitude")))
+          # The months are what is left after the years (0 to 11): 7 years + 6 months -> 7.5
+          .withColumn("host_years_as_user",
+                      F.col("hosts_time_as_user_years").cast("int")
+                      + F.col("hosts_time_as_user_months").cast("int") / 12)
+          .withColumn("host_years_as_host",
+                      F.col("hosts_time_as_host_years").cast("int")
+                      + F.col("hosts_time_as_host_months").cast("int") / 12)
+          # Review scores are null exactly when number_of_reviews = 0 (checked on the sample).
+          # The Imputer fills these nulls with a median; this flag tells the model they were empty.
+          .withColumn("has_reviews", (F.col("number_of_reviews") > 0).cast("int"))
           )
 
-    df = df.select(CONTRACT_COLUMNS)
-
-    missing = [c for c in CONTRACT_COLUMNS if c not in df.columns]
-    assert not missing, f"Missing contract columns: {missing}"
-    return df
+    columns = (["id", "price", "label"] + CANDIDATE_NUMERIC_COLUMNS
+               + CANDIDATE_CATEGORICAL_COLUMNS + CANDIDATE_UNDECIDED_COLUMNS)
+    return df.select(columns)
 
 
+def clean(raw: DataFrame) -> DataFrame:
+    """The 16 "domain hypothesis" features of docs/data_contract.md.
 
+    Same conversions as clean_candidates(), keeping only CONTRACT_COLUMNS.
+    Used until the RF elimination gives FINAL_FEATURES, then compared with it.
+    """
+    return clean_candidates(raw).select(CONTRACT_COLUMNS)
