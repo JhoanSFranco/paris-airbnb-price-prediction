@@ -41,6 +41,10 @@ TOP_PROPERTY_TYPES = [
 PARIS_CENTER_LAT = 48.8566
 PARIS_CENTER_LON = 2.3522
 
+# Last day of the scrape (2026-09-18 to 2026-09-22), also the latest review date.
+# Review dates are turned into "days before this date".
+SCRAPE_DATE = "2026-09-22"
+
 # Final columns, in the order of the data contract.
 CONTRACT_COLUMNS = [
     "id", "price", "label",
@@ -84,6 +88,27 @@ def _count_amenities(col):
     """'["Wifi", "Kitchen"]' -> 2. Null or unparsable -> null."""
     items = F.from_json(col, "array<string>")
     return F.when(items.isNull(), None).otherwise(F.size(items))
+
+
+def _days_before_scrape(col):
+    """'2026-09-12' -> 10 (days before SCRAPE_DATE). Null stays null."""
+    return F.datediff(F.lit(SCRAPE_DATE).cast("date"), F.to_date(col))
+
+
+def _license_type(col):
+    """Registration number / mobility lease / hotel exempt / missing."""
+    return (F.when(col.rlike("^[0-9]"), "number")  # also catches typos like '751150700614l'
+             .when(F.lower(col).contains("mobilit"), "mobility lease")
+             .when(F.lower(col).contains("hotel"), "hotel exempt")
+             .otherwise("missing"))  # null, and 1 row 'aucun - non requis'
+
+
+def _host_location_group(col):
+    """'Paris, France' -> Paris, 'Lyon, France' -> rest of France, else abroad / missing."""
+    return (F.when(col.isNull(), "missing")
+             .when(F.lower(col).startswith("paris"), "Paris")
+             .when(F.lower(col).contains("france"), "rest of France")
+             .otherwise("abroad"))
 
 
 def _keep_priced_rows(raw: DataFrame) -> DataFrame:
@@ -132,11 +157,12 @@ CANDIDATE_T_F_COLUMNS = [
     "host_is_superhost", "host_has_profile_pic", "host_identity_verified", "has_availability",
 ]
 
-# Few distinct values: kept as strings, indexed later by StringIndexer.
-CANDIDATE_CATEGORICAL_COLUMNS = ["room_type", "property_type", "neighbourhood_cleansed"]
-
-# Still raw text. To be converted or dropped after the first RF run (decided with B).
-CANDIDATE_UNDECIDED_COLUMNS = ["host_location", "license", "first_review", "last_review"]
+# Few distinct values: strings, indexed later by StringIndexer.
+CANDIDATE_CATEGORICAL_COLUMNS = [
+    "room_type", "property_type", "neighbourhood_cleansed",
+    "license_type",         # from license (4 values)
+    "host_location_group",  # from host_location (4 values)
+]
 
 # Numeric columns built by clean_candidates() from other columns.
 CANDIDATE_DERIVED_COLUMNS = [
@@ -146,6 +172,8 @@ CANDIDATE_DERIVED_COLUMNS = [
     "host_years_as_user", # from hosts_time_as_user_years + _months
     "host_years_as_host", # from hosts_time_as_host_years + _months
     "has_reviews",        # 1 if number_of_reviews > 0
+    "first_review_days",  # from first_review (null if no review)
+    "last_review_days",   # from last_review (null if no review)
 ]
 
 # What the RF / build_preprocessing() receive.
@@ -157,7 +185,8 @@ def clean_candidates(raw: DataFrame) -> DataFrame:
     """Translate the 52 candidate columns of a raw DataFrame read as strings.
 
     Same rows as clean(). Returns id, price, label, then every candidate column:
-    numeric ones as int/double, categorical and undecided ones as strings.
+    numeric ones as int/double (CANDIDATE_NUMERIC_COLUMNS),
+    categorical ones as strings (CANDIDATE_CATEGORICAL_COLUMNS).
     """
     df = _keep_priced_rows(raw)
 
@@ -189,10 +218,14 @@ def clean_candidates(raw: DataFrame) -> DataFrame:
           # Review scores are null exactly when number_of_reviews = 0 (checked on the sample).
           # The Imputer fills these nulls with a median; this flag tells the model they were empty.
           .withColumn("has_reviews", (F.col("number_of_reviews") > 0).cast("int"))
+          .withColumn("first_review_days", _days_before_scrape(F.col("first_review")))
+          .withColumn("last_review_days", _days_before_scrape(F.col("last_review")))
+          # Too many distinct values for the RF (maxBins): grouped into 4 categories each.
+          .withColumn("license_type", _license_type(F.col("license")))
+          .withColumn("host_location_group", _host_location_group(F.col("host_location")))
           )
 
-    columns = (["id", "price", "label"] + CANDIDATE_NUMERIC_COLUMNS
-               + CANDIDATE_CATEGORICAL_COLUMNS + CANDIDATE_UNDECIDED_COLUMNS)
+    columns = ["id", "price", "label"] + CANDIDATE_NUMERIC_COLUMNS + CANDIDATE_CATEGORICAL_COLUMNS
     return df.select(columns)
 
 
