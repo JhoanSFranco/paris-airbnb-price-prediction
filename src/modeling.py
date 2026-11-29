@@ -87,25 +87,54 @@ def build_pipeline(num_cols, cat_cols, model, **prep_options) -> Pipeline:
 
 def describe(fitted_pipeline) -> None:
     """Print what each fitted stage learned (all of it learned on train)."""
+    assembled_cols = None   # VectorAssembler inputs, to name the model's importances
+
     for stage in fitted_pipeline.stages:
         name = type(stage).__name__
+
         if name == "ImputerModel":
             print("\nImputer, medians learned on train:")
             for col, value in stage.surrogateDF.first().asDict().items():
-                print(f"  {col:<30} {value}")
+                print(f"  {col:<45} {value}")
+
         elif name == "StringIndexerModel":
+            # handleInvalid="keep" adds one extra index (len(labels)) for nulls / unseen values.
             print("\nStringIndexer, categories learned on train (index 0 = most frequent):")
             for col, labels in zip(stage.getInputCols(), stage.labelsArray):
-                print(f"  {col:<30} {len(labels)} categories: {list(labels)[:5]} ...")
+                print(f"  {col} ({len(labels)} categories + 1 for unseen/null):")
+                for i, label in enumerate(labels):
+                    print(f"    {i:>3}  {label}")
+
         elif name == "OneHotEncoderModel":
-            print(f"\nOneHotEncoder, category sizes: {stage.categorySizes}")
+            print("\nOneHotEncoder, category sizes:")
+            for col, size in zip(stage.getInputCols(), stage.categorySizes):
+                print(f"  {col:<45} {size}")
+
         elif name == "VectorAssembler":
-            print(f"VectorAssembler, {len(stage.getInputCols())} input columns -> one vector")
+            assembled_cols = stage.getInputCols()
+            print(f"\nVectorAssembler, {len(assembled_cols)} input columns -> one vector:")
+            for i, col in enumerate(assembled_cols):
+                print(f"  {i:>3}  {col}")
+
         elif name == "StandardScalerModel":
             print(f"\nStandardScaler, mean and std of {len(stage.mean)} vector slots learned on train")
+
         elif name == "LinearRegressionModel":
             print(f"\nLinearRegression: intercept {stage.intercept:.4f}, "
                   f"{stage.numFeatures} coefficients, R² on train {stage.summary.r2:.3f}")
+
+        elif name == "RandomForestRegressionModel":
+            print(f"\nRandomForest: {stage.getNumTrees} trees, maxDepth {stage.getMaxDepth()}, "
+                  f"maxBins {stage.getMaxBins()}, {stage.totalNumNodes} nodes in total, "
+                  f"{stage.numFeatures} features")
+            importances = stage.featureImportances.toArray()
+            # One slot per assembled column only without one-hot (a one-hot column takes
+            # several slots), so only name the importances when the sizes match.
+            if assembled_cols and len(assembled_cols) == len(importances):
+                print("Feature importances (most important first):")
+                for col, imp in sorted(zip(assembled_cols, importances), key=lambda x: -x[1]):
+                    print(f"  {col:<45} {imp:.4f}")
+
         else:
-            print(name)
+            print(f"\n{name}")
 
