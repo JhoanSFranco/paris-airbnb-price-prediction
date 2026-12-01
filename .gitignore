@@ -75,3 +75,4 @@ metastore_db/
 derby.log
 data/sample/*
 listings_sample.csv
+.Trash-1000/
