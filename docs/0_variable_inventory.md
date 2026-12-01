@@ -122,8 +122,8 @@ Some kept columns have nulls, which is not a reason to drop them:
 - `license`: 20.5% null = no license number
 - `host_location`: 21.4% null = the host didn't fill it in
 
-How each kept column is converted (text -> number, t/f -> 1/0, ...) is in `src/raw_columns.py`
-and `src/cleaning_for_53_rows.py`. Conversion keeps every column; it removes none.
+How each kept column is converted (text -> number, t/f -> 1/0, ...) is in
+`src/cleaning.py` (`clean_candidates()`). Conversion keeps every column; it removes none.
 
 ## Stage 2 (to fill after the RF elimination)
 

@@ -117,8 +117,8 @@ The last features to survive are the most useful for the RF:
 
 ## Next step
 
-Train the final models on the full train set (80%) and compare them on the test set:
-`rf_28` vs `rf_22` vc `rf_23`, and the same for the Linear Regression.
+Choose between 28, 22 and 21 features on **validation** (`04_feature_set_validation.ipynb`), then
+train the final RF and LR on the full train set (80%) and compare them once on the test set.
 
 
 ## FINAL LIST OF THIS ANALYSIS

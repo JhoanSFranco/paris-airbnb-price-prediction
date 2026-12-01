@@ -1,6 +1,6 @@
 # Redundancy analysis of the 28 chosen features
 
-Notebook: `notebooks/scratch/01_PCA_analisys.ipynb`
+Notebook: `notebooks/scratch/02_PCA_analisys.ipynb`
 
 ## Goal
 
@@ -17,7 +17,10 @@ All steps are fitted on **train only** (hash split of `id`, same as the models).
 
 1. **Standardize** the 24 numeric variables with `build_preprocessing` (same stages as the LR model).
    Check: mean = 0, std = 1.
-2. **Correlation matrix** (Pearson). Rule fixed beforehand: a pair is redundant if |corr| > **0.8**.
+2. **Correlation matrix** (Pearson). A pair is redundant if |corr| > **0.8**. We first planned 0.9;
+   with 0.9 only the availability group and the host counts would be caught, and the pairs at 0.81–0.87
+   (minimum nights, review scores) would stay, although they still make the LR coefficients unstable.
+   0.8 is a common threshold for strong collinearity.
 3. **PCA** on the standardized variables: explained variance and loadings.
 4. **Decision:** in each redundant group, keep the variable with the highest RF importance.
 
@@ -44,6 +47,8 @@ are not part of this analysis.
 | `review_scores_rating` – `review_scores_cleanliness` | 0.78 |
 | `review_scores_accuracy` – `review_scores_cleanliness` | 0.73 |
 
+![Correlation matrix of the 24 numeric features](../outputs/figures/correlation_matrix_28.png)
+
 ### PCA
 
 **15 of 24 components keep 95% of the variance**, so there are about 9 redundant dimensions.
@@ -56,6 +61,10 @@ The first five components match one group each:
 | PC3 | 12.9% | Review scores |
 | PC4 | 11.9% | Minimum nights |
 | PC5 | 9.1% | Host size (listing counts) |
+
+![Explained variance](../outputs/figures/pca_explained_variance.png)
+
+![Loadings of the first 15 components](../outputs/figures/pca_loadings.png)
 
 Not redundant:
 - **Location** (`latitude`, `longitude`, `dist_center_km`, `review_scores_location`) is spread over
@@ -71,12 +80,12 @@ Not redundant:
 | Host | 0.98 | `calculated_host_listings_count` | `calculated_host_listings_count_entire_homes` |
 | Minimum nights | chain: the average correlates with min (0.87) and max (0.81); min–max < 0.70 | `minimum_minimum_nights`, `maximum_minimum_nights` | `minimum_nights_avg_ntm` |
 | Reviews | `rating`–`accuracy` 0.87; `cleanliness` < 0.8 | `review_scores_rating`, `review_scores_cleanliness` | `review_scores_accuracy` |
-| Size | `accommodates`–`beds` 0.81 (borderline) | all | — `beds` is not conclusive enough to removed it. Test it with and without it. |
+| Size | `accommodates`–`beds` 0.81 (borderline) | all | — `beds` is borderline: tested with and without it on validation. |
 
 
 According to:
 
-![RF elimination curve](../outputs/figures/features_importance_rf.png)
+![RF feature importances](../outputs/figures/features_importance_rf.png)
 
 In every group, the removed variable is also the one with the **lowest RF importance**
 (round 1 of the RF elimination). Three methods agree: correlation, PCA and RF importance.
@@ -87,13 +96,14 @@ In every group, the removed variable is also the one with the **lowest RF import
 
 - PCA and correlation **ignore the price**. They show that a variable is redundant, not that it is useless.
 - Correlated variables share their RF importance, so each one looks weaker than the group really is.
-- The 0.8 threshold and the 95% variance rule are conventions, fixed before looking at the results.
+- The 0.8 threshold and the 95% variance rule are conventions, not laws. The removal is therefore
+  checked on the price: the RF validation RMSE must stay within 1% of the best (next step).
 
 ## Next step
 
-Compare on the same test set:
-- `lr_28` vs `lr_22` vs `lr_21` (without `beds`)
-
+Compare 28 vs 22 vs 21 (without `beds`) on **validation** (fit = buckets 0–5, validation = 6–7),
+never on the test set: `notebooks/scratch/04_feature_set_validation.ipynb`.
+Rule, same as the elimination: the smallest set whose RF validation RMSE is within 1% of the best.
 If the error barely changes, the removal is justified: a simpler model with the same accuracy.
 
 
