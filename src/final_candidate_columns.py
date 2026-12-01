@@ -3,7 +3,8 @@
 FEATURES_28: chosen by the iterative RF elimination (docs/1_randomForest_analysis.md).
 FEATURES_22: FEATURES_28 minus 6 redundant columns (|corr| > 0.8, docs/2_PCA_analysis.md).
 FEATURES_21: FEATURES_22 without `beds` (borderline: corr 0.81 with `accommodates`).
-The choice between them is made on validation (notebooks/scratch/04_feature_set_validation.ipynb).
+The choice between them was made on validation (notebooks/scratch/04_feature_set_validation.ipynb):
+22 and 21 are +1.1% above the best RF RMSE (rule: within 1%), so FINAL_FEATURES = FEATURES_28.
 """
 
 FEATURES_CATEGORICAL = [
@@ -35,3 +36,6 @@ REDUNDANT = [
 
 FEATURES_22 = [f for f in FEATURES_28 if f not in REDUNDANT]
 FEATURES_21 = [f for f in FEATURES_22 if f != "beds"]
+
+# The list used by both final models (LR and RF).
+FINAL_FEATURES = FEATURES_28

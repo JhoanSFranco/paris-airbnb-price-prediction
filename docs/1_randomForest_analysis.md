@@ -109,19 +109,20 @@ The last features to survive are the most useful for the RF:
   categories (`room_type`) can look weaker than they are. `room_type` was removed right after the
   chosen round, probably because `property_type` already carries the same information.
 - **Correlated features share their importance**, so the elimination does not remove redundancy:
-  the 5 `availability_*` columns, for example, all survive in the 28. This is handled in
-  `docs/2_PCA_analysis.md`, which reduces the 28 to **22**.
+  the 5 `availability_*` columns, for example, all survive in the 28. This is checked in
+  `docs/2_PCA_analysis.md`: removing the 6 redundant columns did not pass the 1% rule on
+  validation, so the 28 are kept.
 - The features were chosen for a **Random Forest**. They are not necessarily the best set for the
   Linear Regression.
 - The selection uses the validation part only; the final score must come from the **test** set.
 
 ## Next step
 
-Choose between 28, 22 and 21 features on **validation** (`04_feature_set_validation.ipynb`), then
-train the final RF and LR on the full train set (80%) and compare them once on the test set.
+The redundancy check (`docs/2_PCA_analysis.md`) keeps the 28. Next: train the final RF and LR on the
+full train set (80%) with these 28 features and compare them once on the test set.
 
 
-## FINAL LIST OF THIS ANALYSIS
+## FINAL LIST (`FINAL_FEATURES`)
 
 **28 features** = the smallest set within 1% of the best validation RMSE (0.3426 vs 0.3401).
 
@@ -162,4 +163,5 @@ FEATURES_28 = [
 ]
 ```
 
-Next: `docs/2_PCA_analysis.md` removes the redundant features from this list (28 → 22).
+In the code: `FINAL_FEATURES = FEATURES_28` in `src/final_candidate_columns.py`. The redundancy check in
+`docs/2_PCA_analysis.md` confirmed this list (28 vs 22 vs 21 on validation).

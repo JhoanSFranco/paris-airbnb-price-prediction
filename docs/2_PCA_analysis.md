@@ -90,56 +90,48 @@ According to:
 In every group, the removed variable is also the one with the **lowest RF importance**
 (round 1 of the RF elimination). Three methods agree: correlation, PCA and RF importance.
 
-**Result: 28 → 22 features** (21 if `beds` is also removed).
+**Candidate cut: 28 → 22 features** (21 if `beds` is also removed). Checked on validation below.
 
 ## Limits
 
 - PCA and correlation **ignore the price**. They show that a variable is redundant, not that it is useless.
 - Correlated variables share their RF importance, so each one looks weaker than the group really is.
 - The 0.8 threshold and the 95% variance rule are conventions, not laws. The removal is therefore
-  checked on the price: the RF validation RMSE must stay within 1% of the best (next step).
+  checked on the price: the RF validation RMSE must stay within 1% of the best.
 
-## Next step
+## Validation check: 28 vs 22 vs 21
 
-Compare 28 vs 22 vs 21 (without `beds`) on **validation** (fit = buckets 0–5, validation = 6–7),
-never on the test set: `notebooks/scratch/04_feature_set_validation.ipynb`.
-Rule, same as the elimination: the smallest set whose RF validation RMSE is within 1% of the best.
-If the error barely changes, the removal is justified: a simpler model with the same accuracy.
+Notebook: `notebooks/scratch/04_feature_set_validation.ipynb`. Results: `outputs/results/feature_set_validation.csv`.
 
+Same split and RF settings as the elimination (fit = buckets 0–5, validation = 6–7, 3 seeds, 100 trees,
+depth 10). The test set is not used. Rule, fixed before running: the smallest set whose RF validation
+RMSE is within 1% of the best round of the elimination (0.3401 → limit 0.3435).
 
-## FINAL LIST OF THIS ANALYSIS
+| Features | RF RMSE (log) | vs best | RF MAE (€) | LR RMSE (log) | LR MAE (€) |
+|---|---|---|---|---|---|
+| **28** | **0.3424** | +0.7% ✅ | 69.3 | 0.3665 | 75.1 |
+| 22 | 0.3440 | +1.1% ❌ | 69.5 | 0.3674 | 75.2 |
+| 21 (no `beds`) | 0.3439 | +1.1% ❌ | 69.5 | 0.3672 | 75.1 |
 
-**22 features** = the 28 chosen by the RF elimination − 6 redundant.
+- The RF with 28 reproduces the elimination curve (0.3424 vs 0.3426): the method is consistent.
+- Removing the 6 redundant columns costs little (≈ 0.2 € of MAE) but is just outside the 1% rule.
+- The LR does not improve with fewer columns: the regularization (`regParam`) already handles the
+  collinearity. The cut would only make the LR coefficients easier to read.
+- `beds` makes no difference (22 ≈ 21).
 
-| Type | Features |
-|---|---|
-| Size | `accommodates`, `bedrooms`, `beds`*, `bathrooms` |
-| Location | `latitude`, `longitude`, `dist_center_km`, `neighbourhood_cleansed`, `review_scores_location` |
-| Stay rules | `minimum_nights`, `minimum_minimum_nights`, `maximum_minimum_nights` |
-| Availability | `availability_30`, `availability_365` |
-| Host | `host_listings_count`, `calculated_host_listings_count` |
-| Reviews | `review_scores_rating`, `review_scores_cleanliness` |
-| Listing | `room_type`, `property_type`, `license_type`, `n_amenities` |
+## Decision (agreed with both of us)
 
-\* `beds` is borderline (corr 0.81 with `accommodates`): kept here, tested without it (`lr_21`).
+**The final list is the 28 features** (`FINAL_FEATURES = FEATURES_28` in `src/final_candidate_columns.py`),
+for both models:
 
-**Removed (6):** `availability_60`, `availability_90`, `availability_eoy`,
+- it follows the rule fixed before running, with no exception;
+- one list for both models, so the LR vs RF comparison uses the same inputs;
+- "what drives the price" is explained with the RF importances, not the LR coefficients,
+  because correlated columns (e.g. the four `availability_*`) share their coefficients.
+
+This analysis stays as the redundancy check: the 6 redundant columns were identified and tested,
+and removing them did not pay off.
+
+The 6 redundant columns (kept): `availability_60`, `availability_90`, `availability_eoy`,
 `calculated_host_listings_count_entire_homes`, `minimum_nights_avg_ntm`, `review_scores_accuracy`.
-
-Ready to paste in a notebook (18 numeric + 4 categorical):
-
-```python
-FEATURES_22 = [
-    # numeric
-    "accommodates", "bedrooms", "beds", "bathrooms",
-    "latitude", "longitude", "dist_center_km", "review_scores_location",
-    "minimum_nights", "minimum_minimum_nights", "maximum_minimum_nights",
-    "availability_30", "availability_365",
-    "host_listings_count", "calculated_host_listings_count",
-    "review_scores_rating", "review_scores_cleanliness",
-    "n_amenities",
-    # categorical
-    "room_type", "property_type", "neighbourhood_cleansed", "license_type",
-]
-FEATURES_21 = [f for f in FEATURES_22 if f != "beds"]
-```
+The final list is in `docs/1_randomForest_analysis.md` (FINAL LIST section).
