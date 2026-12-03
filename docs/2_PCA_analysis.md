@@ -107,11 +107,11 @@ Same split and RF settings as the elimination (fit = buckets 0–5, validation =
 depth 10). The test set is not used. Rule, fixed before running: the smallest set whose RF validation
 RMSE is within 1% of the best round of the elimination (0.3401 → limit 0.3435).
 
-| Features | RF RMSE (log) | vs best | RF MAE (€) | LR RMSE (log) | LR MAE (€) |
-|---|---|---|---|---|---|
-| **28** | **0.3424** | +0.7% ✅ | 69.3 | 0.3665 | 75.1 |
-| 22 | 0.3440 | +1.1% ❌ | 69.5 | 0.3674 | 75.2 |
-| 21 (no `beds`) | 0.3439 | +1.1% ❌ | 69.5 | 0.3672 | 75.1 |
+| Features | RF RMSE (log) | Above the best round | Within 1%? | RF MAE (€) | LR RMSE (log) | LR MAE (€) |
+|---|---|---|---|---|---|---|
+| 28 | 0.3424 | +0.7% | yes | 69.3 | 0.3665 | 75.1 |
+| 22 | 0.3440 | +1.1% | no | 69.5 | 0.3674 | 75.2 |
+| 21 (no `beds`) | 0.3439 | +1.1% | no | 69.5 | 0.3672 | 75.1 |
 
 - The RF with 28 reproduces the elimination curve (0.3424 vs 0.3426): the method is consistent.
 - Removing the 6 redundant columns costs little (≈ 0.2 € of MAE) but is just outside the 1% rule.
