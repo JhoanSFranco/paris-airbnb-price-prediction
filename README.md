@@ -146,7 +146,7 @@ flowchart LR
 | Path | Content |
 |---|---|
 | [`src/`](src/) | Cleaning, preprocessing, feature lists and modeling helpers (`split`, `evaluate`, `baseline`) |
-| [`notebooks/`](notebooks/) | Notebooks (`scratch/` has the exploration and the final LR / RF notebooks) |
+| [`notebooks/`](notebooks/) | The final notebook `airbnb_price_prediction.ipynb` (`scratch/` has the exploration and the final LR / RF notebooks) |
 | [`outputs/figures/`](outputs/figures/), [`outputs/results/`](outputs/results/) | Charts and metric tables produced by the notebooks |
 | [`docs/`](docs/) | Project plan, variable inventory, RF and PCA analyses |
 | `data/` | Datasets (**not in git**, see below) |
@@ -172,6 +172,7 @@ pipeline-spark-ML/
 │   ├── feature_selection.py        # RF-based feature elimination
 │   └── modeling.py                 # split (hash of id), baseline, evaluate, build_pipeline
 ├── notebooks/
+│   ├── airbnb_price_prediction.ipynb   # the final notebook (deliverable)
 │   └── scratch/                    # exploration + final models
 │       ├── 05_final_linear_regression.ipynb
 │       └── 05_final_random_forest.ipynb
@@ -186,7 +187,8 @@ pipeline-spark-ML/
 ### Requirements
 
 - [Docker](https://docs.docker.com/get-docker/) with Docker Compose v2
-- About 8 GB of free RAM for the cluster (3 workers with 2 GB each, plus the master)
+- About 8 GB of free RAM for the cluster (3 workers with 2 GB each, plus the master). On macOS, give
+  Docker Desktop at least 8 GB of memory (Settings → Resources)
 - Free ports: `8888`, `9080`, `4040`, `7077`, `18080`
 
 ### 1. Get the code and the data
@@ -226,10 +228,10 @@ Open <http://localhost:8888> (no password) and run, with **Restart & Run All**:
 notebooks/airbnb_price_prediction.ipynb
 ```
 
-> The final notebook is still being assembled. Until then, the final models are in
-> [`05_final_linear_regression.ipynb`](notebooks/scratch/05_final_linear_regression.ipynb) and
-> [`05_final_random_forest.ipynb`](notebooks/scratch/05_final_random_forest.ipynb).
-> Set `FAST_MODE = False` in the first cell to use the full dataset (the sample is only for quick checks).
+The notebook is saved with the outputs of the official run, so the results can be read without running it.
+In its config cell (section 2), `FAST_MODE = False` runs on the full data, as for the official results
+(about 25 minutes, most of it the Random Forest cross-validation); `FAST_MODE = True` runs on the sample in
+about 3 minutes, only to check that everything works, and writes nothing to `outputs/`.
 
 Other interfaces: Spark master UI <http://localhost:9080>, running application <http://localhost:4040>,
 history server <http://localhost:18080>.
