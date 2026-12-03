@@ -1,0 +1,538 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,textcomp,microtype}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{xcolor,longtable,booktabs,array,calc,etoolbox,enumitem,titlesec,fancyhdr,tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage{newunicodechar}
+\newunicodechar{€}{\texteuro{}}
+\newunicodechar{→}{\ensuremath{\rightarrow}}
+\newunicodechar{²}{\ensuremath{^2}}
+\newunicodechar{−}{\ensuremath{-}}
+\definecolor{navy}{HTML}{102A43}
+\definecolor{spark}{HTML}{E25A1C}
+\usepackage[colorlinks=true,linkcolor=navy,urlcolor=spark]{hyperref}
+\titleformat{\section}{\Large\bfseries\color{navy}}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{spark}}{\thesubsection}{0.6em}{}
+\tikzset{box/.style={draw=navy,fill=navy!6,rounded corners,align=center,font=\footnotesize,minimum width=40mm,minimum height=9mm},
+         arr/.style={-{Stealth},draw=navy}}
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\providecommand{\real}[1]{#1}
+\AtBeginEnvironment{longtable}{\footnotesize}
+\renewcommand{\arraystretch}{1.25}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{3em}
+\pagestyle{fancy}\fancyhf{}\fancyfoot[C]{\thepage}\renewcommand{\headrulewidth}{0pt}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries\color{navy} How we use Spark: Airbnb Paris price prediction\par}
+\vspace{8pt}
+{\large Jhoan Sebastian Franco \quad and \quad Rafael Paz\par}
+\vspace{3pt}
+{UE IBDS, Big Data \& Spark\par}
+\vspace{6pt}
+{\color{spark}\rule{\linewidth}{1.2pt}}
+\end{center}
+
+\tableofcontents
+\vspace{8pt}
+
+\hypertarget{overview}{%
+\section{Overview}\label{overview}}
+
+We predict the nightly price of Airbnb listings in Paris with Apache
+Spark 4.2.0 (PySpark). It is a regression on
+\texttt{label\ =\allowbreak{}\ log(\allowbreak{}price)}, comparing Linear Regression and Random
+Forest with a baseline that always predicts the median price. The data
+is the Inside Airbnb \texttt{listings.\allowbreak{}csv} file (September 2026): 77,149
+listings and 90 columns, of which 41,989 remain after cleaning.
+
+Spark covers the whole chain, from reading the CSV to evaluating the
+models. pandas and Matplotlib are used only to display small results.
+
+The reusable code is in \texttt{src/\allowbreak{}}, and the notebooks import it, so
+they share the same cleaning, split and evaluation.
+
+\begin{longtable}[]{>{\raggedright\arraybackslash}p{\dimexpr 0.429\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.571\linewidth-2\tabcolsep\relax}}
+\toprule\noalign{}
+File & Role \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{src/\allowbreak{}cleaning.\allowbreak{}py} & Raw text to numeric and categorical
+columns \\
+\texttt{src/\allowbreak{}feature\_\allowbreak{}selection.\allowbreak{}py} & Iterative Random Forest
+elimination \\
+\texttt{src/\allowbreak{}final\_\allowbreak{}candidate\_\allowbreak{}columns.\allowbreak{}py} & The feature lists \\
+\texttt{src/\allowbreak{}preprocessing.\allowbreak{}py} & The preprocessing stages \\
+\texttt{src/\allowbreak{}modeling.\allowbreak{}py} & Split, baseline, pipeline, evaluation \\
+\texttt{notebooks/\allowbreak{}airbnb\_\allowbreak{}price\_\allowbreak{}prediction.\allowbreak{}ipynb} & The final
+end-to-end notebook \\
+\texttt{notebooks/\allowbreak{}scratch/\allowbreak{}} & Exploration, feature selection and model
+experiments \\
+\end{longtable}
+
+\hypertarget{libraries}{%
+\section{Libraries}\label{libraries}}
+
+\begin{longtable}[]{>{\raggedright\arraybackslash}p{\dimexpr 0.287\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.419\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.293\linewidth-2\tabcolsep\relax}}
+\toprule\noalign{}
+Library & What we use it for & Where \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{pyspark.\allowbreak{}sql} (\texttt{SparkSession}, \texttt{DataFrame},
+\texttt{functions}) & Loading, cleaning, filtering, aggregation &
+\texttt{src/\allowbreak{}}, notebooks \\
+\texttt{pyspark.\allowbreak{}ml.\allowbreak{}feature} & \texttt{Imputer}, \texttt{StringIndexer},
+\texttt{OneHotEncoder}, \texttt{VectorAssembler},
+\texttt{StandardScaler}; also \texttt{Bucketizer}, \texttt{PCA},
+\texttt{VectorSlicer} & \texttt{preprocessing.\allowbreak{}py},
+\texttt{feature\_\allowbreak{}selection.\allowbreak{}py}, notebooks \\
+\texttt{pyspark.\allowbreak{}ml.\allowbreak{}regression} & \texttt{LinearRegression},
+\texttt{RandomForestRegressor} & \texttt{feature\_\allowbreak{}selection.\allowbreak{}py},
+notebooks \\
+\texttt{pyspark.\allowbreak{}ml} (\texttt{Pipeline}), \texttt{tuning},
+\texttt{evaluation} & \texttt{Pipeline}, \texttt{CrossValidator},
+\texttt{ParamGridBuilder}, \texttt{RegressionEvaluator} &
+\texttt{modeling.\allowbreak{}py}, notebooks \\
+\texttt{pyspark.\allowbreak{}ml.\allowbreak{}stat} & \texttt{Correlation}, \texttt{Summarizer} &
+PCA notebook \\
+pandas & Small result tables, saved as CSV &
+\texttt{feature\_\allowbreak{}selection.\allowbreak{}py}, notebooks \\
+NumPy & Numeric work in the redundancy analysis & PCA notebook \\
+Matplotlib & Charts & notebooks \\
+\end{longtable}
+
+\hypertarget{execution-environment}{%
+\section{Execution environment}\label{execution-environment}}
+
+\hypertarget{docker-cluster}{%
+\subsection{Docker cluster}\label{docker-cluster}}
+
+\texttt{docker-compose\_\allowbreak{}cluster.\allowbreak{}yml} starts a Spark standalone cluster
+from one image (\texttt{spark:4.\allowbreak{}2.\allowbreak{}0-java21-python3}):
+
+\begin{longtable}[]{>{\raggedright\arraybackslash}p{\dimexpr 0.239\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.761\linewidth-2\tabcolsep\relax}}
+\toprule\noalign{}
+Service & Role \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{spark-master} & Cluster manager. JupyterLab also runs here, so
+the notebook driver is in this container \\
+\texttt{spark-worker-a}, \texttt{-b}, \texttt{-c} & Run the executors: 3
+cores and 1 GB each \\
+\texttt{spark-history-server} & Web UI for finished applications (see
+the limit below) \\
+\end{longtable}
+
+The project folder is mounted at the same path (\texttt{/\allowbreak{}opt/\allowbreak{}project})
+in the master and the workers, so a relative path to a data file is
+valid on every node.
+
+\hypertarget{spark-session}{%
+\subsection{Spark session}\label{spark-session}}
+
+The final notebook creates its session like this:
+
+\begin{verbatim}
+spark = (SparkSession.builder
+         .appName("airbnb-paris-price")
+         .master("spark://spark-master:7077")
+         .config("spark.driver.memory", "4g")
+         .config("spark.sql.shuffle.partitions", "8")
+         .config("spark.ui.showConsoleProgress", "false")
+         .getOrCreate())
+\end{verbatim}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{master} sends the tasks to the cluster. By default, one
+  application takes all 9 cores, so we run one notebook at a time.
+\item
+  \texttt{shuffle.\allowbreak{}partitions\ =\allowbreak{}\ 8} replaces the default of 200, which
+  is too many for about 40,000 rows.
+\end{itemize}
+
+\hypertarget{local-debugging}{%
+\subsection{Local debugging}\label{local-debugging}}
+
+\texttt{uv} provides a local environment with the same PySpark version,
+to try the functions in \texttt{src/\allowbreak{}} without the cluster.
+
+\textbf{Limit:} \texttt{spark-defaults.\allowbreak{}conf} is in the repository, but
+the image does not copy it into Spark\textquotesingle s configuration
+folder. Its event-log settings are therefore not applied, and the
+history server does not receive our runs.
+
+\hypertarget{work-steps}{%
+\section{Work steps}\label{work-steps}}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  \textbf{Frame the problem.} Question: given a
+  listing\textquotesingle s characteristics, what nightly price should
+  it have? Regression on \texttt{log(\allowbreak{}price)}. Success criterion: both
+  models must beat the baseline (median price). Scope: only
+  \texttt{listings.\allowbreak{}csv}.
+\item
+  \textbf{Load and describe the data.} Source, snapshot date (September
+  2026), rows and columns, null percentage of each column. The file is
+  read with \texttt{multiLine=\allowbreak{}True} and
+  \texttt{escape=\allowbreak{}\textquotesingle{}"\textquotesingle{}}, and the row
+  count is checked right after loading.
+\item
+  \textbf{Clean} (\texttt{src/\allowbreak{}cleaning.\allowbreak{}py}). Convert \texttt{price} from
+  text (\texttt{"\$120.\allowbreak{}00"}) to a number, keep prices between 15 and
+  1000 € per night, parse \texttt{bathrooms\_\allowbreak{}text}, count the amenities,
+  compute the distance to the center of Paris, and create
+  \texttt{label\ =\allowbreak{}\ log(\allowbreak{}price)}. Cleaning does not learn anything from
+  the data: no median or mean is computed here, so nothing leaks from
+  test to train.
+\item
+  \textbf{Explore (EDA).} Price percentiles and the price distribution
+  before and after the log. This justifies the label.
+\item
+  \textbf{Choose the features.} In three stages: a rule-based cut of the
+  90 columns, an iterative Random Forest elimination, and a redundancy
+  check (correlation and PCA). The result is \textbf{28 final features}.
+  The details are in \texttt{0\_\allowbreak{}variable\_\allowbreak{}inventory.\allowbreak{}md},
+  \texttt{1\_\allowbreak{}randomForest\_\allowbreak{}analysis.\allowbreak{}md} and
+  \texttt{2\_\allowbreak{}PCA\_\allowbreak{}analysis.\allowbreak{}md}. The final list is in
+  \texttt{src/\allowbreak{}final\_\allowbreak{}candidate\_\allowbreak{}columns.\allowbreak{}py}.
+\item
+  \textbf{Build the pipeline and split} (\texttt{src/\allowbreak{}preprocessing.\allowbreak{}py},
+  \texttt{src/\allowbreak{}modeling.\allowbreak{}py}). Preprocessing stages plus a model in one
+  Spark \texttt{Pipeline}. Train / test split by hash of the listing
+  \texttt{id} (80\% / 20\%), so every model is tested on the same
+  listings.
+\item
+  \textbf{Train the two models with tuning.} Linear Regression (tuned on
+  \texttt{regParam}, final\_linear\_regression.ipynb) and Random Forest
+  (tuned on \texttt{maxDepth}, final\_random\_forest.ipynb), each with a
+  3-fold \texttt{CrossValidator} on the training set only.
+\item
+  \textbf{Evaluate once on the test set.} Baseline vs Linear Regression
+  vs Random Forest, with RMSE, MAE and R² in euros (after
+  \texttt{exp(\allowbreak{})}) and in log price. Tables in \texttt{outputs/\allowbreak{}results/\allowbreak{}}.
+\item
+  \textbf{Interpret.} Random Forest feature importances (what drives the
+  price), predicted vs real price, and error analysis by price range,
+  arrondissement and room type. The Linear Regression coefficients are
+  not used for this: correlated features make them unstable (e.g.
+  \texttt{availability\_\allowbreak{}30} +0.17 but \texttt{availability\_\allowbreak{}90}
+  −0.16).\\
+  Charts in \texttt{outputs/\allowbreak{}figures/\allowbreak{}}.
+\item
+  \textbf{Communicate.} Notebook with comments, slides, and a 7-minute
+  talk followed by 5 minutes of questions.
+\end{enumerate}
+
+\hypertarget{spark-flow}{%
+\section{Spark flow}\label{spark-flow}}
+
+The whole project in eight steps. Only the training set is used to learn
+anything; the test set is only used at the end.
+
+\begin{center}
+\begin{tikzpicture}[node distance=5mm]
+\node[box] (a) {1. Load\\listings.csv};
+\node[box,below=of a] (b) {2. Clean\\clean\_candidates()};
+\node[box,below=of b] (c) {3. Split by hash of id};
+\node[box,below=8mm of c] (d) {4. Pipeline + CrossValidator\\learn and tune on train only};
+\node[box,below=of d] (e) {5. Best model\\(a fitted PipelineModel)};
+\node[box,below=of e] (f) {6. transform(test)\\predict log(price)};
+\node[box,below=of f] (g) {7. exp(prediction)\\price in euros};
+\node[box,below=of g] (h) {8. evaluate()\\RMSE, MAE, $R^2$ and charts};
+\foreach \x/\y in {a/b,b/c,d/e,e/f,f/g,g/h} \draw[arr] (\x) -- (\y);
+\draw[arr] (c) -- node[right,font=\scriptsize] {80\% train} (d);
+\draw[arr] (c.west) -- ++(-18mm,0) |- node[pos=0.25,left,font=\scriptsize] {20\% test} (f.west);
+\end{tikzpicture}
+\end{center}
+
+What happens inside step 4, the pipeline. Each box takes the output of
+the previous one:
+
+\begin{center}
+\begin{tikzpicture}[node distance=6mm and 8mm]
+\node[box] (a) {Imputer\\nulls $\to$ median};
+\node[box,right=of a] (b) {StringIndexer\\category $\to$ number};
+\node[box,right=of b] (c) {OneHotEncoder\\number $\to$ 0/1 columns};
+\node[box,below=of c] (d) {VectorAssembler\\columns $\to$ one vector};
+\node[box,left=of d] (e) {StandardScaler\\mean 0, std 1};
+\node[box,left=of e] (f) {Model\\Linear Reg. or Random Forest};
+\foreach \x/\y in {a/b,b/c,c/d,d/e,e/f} \draw[arr] (\x) -- (\y);
+\end{tikzpicture}
+\end{center}
+
+\begin{longtable}[]{>{\raggedright\arraybackslash}p{\dimexpr 0.291\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.187\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.522\linewidth-2\tabcolsep\relax}}
+\toprule\noalign{}
+Stage & Type & What it does \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{Imputer} & Estimator → model & Learns the median of each numeric
+column on train and fills the nulls \\
+\texttt{StringIndexer} & Estimator → model & Learns the categories on
+train and maps each one to an index (\texttt{handleInvalid=\allowbreak{}"keep"} for
+unseen values) \\
+\texttt{OneHotEncoder} & Estimator → model & Turns each index into a 0/1
+vector (Linear Regression only) \\
+\texttt{VectorAssembler} & Transformer & Joins all feature columns into
+one vector column \\
+\texttt{StandardScaler} & Estimator → model & Learns mean and std on
+train and standardizes the vector (Linear Regression only) \\
+\texttt{LinearRegression}, \texttt{RandomForestRegressor} & Estimator →
+model & Learns the model on \texttt{label\ =\allowbreak{}\ log(\allowbreak{}price)} \\
+\texttt{Pipeline} & Estimator → \texttt{PipelineModel} & Chains all the
+stages, so train and test go through exactly the same steps \\
+\texttt{CrossValidator} & Estimator → model & Tries each parameter value
+on 3 folds of train and refits the best one \\
+\end{longtable}
+
+\begin{itemize}
+\item
+  \textbf{Transformer:} takes a DataFrame and returns a modified
+  DataFrame (\texttt{transform(\allowbreak{})}).
+\item
+  \textbf{Estimator:} learns from data (\texttt{fit(\allowbreak{})}) and returns a
+  Transformer. See the Spark guides on
+  \href{https://spark.apache.org/docs/latest/ml-pipeline.html}{ML
+  Pipelines} and
+  \href{https://spark.apache.org/docs/latest/ml-tuning.html}{model
+  selection and tuning}.
+\item
+  \textbf{Transformers in our chain.} The preprocessing has five
+  transformation stages. Before \texttt{fit(\allowbreak{})} only
+  \texttt{VectorAssembler} is a Transformer; the other four are
+  Estimators because they have to learn something from the training set.
+  After \texttt{fit(\allowbreak{})}, each of them returns a Transformer (a fitted
+  model), so the trained pipeline applies five Transformers to the test
+  set:
+
+  \begin{longtable}[]{>{\raggedright\arraybackslash}p{\dimexpr 0.234\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.219\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.547\linewidth-2\tabcolsep\relax}}
+  \toprule\noalign{}
+  Stage & Before \texttt{fit(\allowbreak{})} & After \texttt{fit(\allowbreak{})} \\
+  \midrule\noalign{}
+  \endhead
+  \bottomrule\noalign{}
+  \endlastfoot
+  \texttt{Imputer} & Estimator & \texttt{ImputerModel} (Transformer) \\
+  \texttt{StringIndexer} & Estimator & \texttt{StringIndexerModel}
+  (Transformer) \\
+  \texttt{OneHotEncoder} & Estimator & \texttt{OneHotEncoderModel}
+  (Transformer) \\
+  \texttt{VectorAssembler} & Transformer & Transformer (nothing to
+  learn) \\
+  \texttt{StandardScaler} & Estimator & \texttt{StandardScalerModel}
+  (Transformer) \\
+  \end{longtable}
+\item
+  \textbf{Two Machine Learning algorithms:} Linear Regression and Random
+  Forest, both Estimators. Each one learns on the training set and
+  returns a model that predicts the price.
+\item
+  \textbf{Random Forest} uses the same pipeline without one-hot and
+  without scaling (\texttt{one\_\allowbreak{}hot=\allowbreak{}False,\allowbreak{}\ scale=\allowbreak{}False}, see
+  \texttt{build\_\allowbreak{}preprocessing}): trees read the category index directly
+  and are not affected by the scale.
+\item
+  \textbf{No leakage:} everything learned (medians, categories, means)
+  comes from the training set. Inside the \texttt{CrossValidator}, each
+  fold learns its own.
+\end{itemize}
+
+\hypertarget{loading-and-exploration}{%
+\section{Loading and exploration}\label{loading-and-exploration}}
+
+\begin{longtable}[]{>{\raggedright\arraybackslash}p{\dimexpr 0.500\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.500\linewidth-2\tabcolsep\relax}}
+\toprule\noalign{}
+Function & What it does for us \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{spark.\allowbreak{}read.\allowbreak{}csv(\allowbreak{}header=\allowbreak{}True,\allowbreak{}\ multiLine=\allowbreak{}True,\allowbreak{}\ escape=\allowbreak{}\textquotesingle{}"\textquotesingle{})}
+& Reads the file; the descriptions contain line breaks and doubled
+quotes. All columns are read as text \\
+\texttt{count(\allowbreak{})}, \texttt{filter(\allowbreak{})}, \texttt{isNotNull(\allowbreak{})} & Check the
+number of rows and how many listings have a price \\
+\texttt{select(\allowbreak{})}, \texttt{show(\allowbreak{})} & Look at a few raw rows \\
+\texttt{approxQuantile(\allowbreak{})} & Price percentiles \\
+\texttt{rdd.\allowbreak{}flatMap(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}).\allowbreak{}histogram(\allowbreak{}40)} & Counts for the price and
+log(price) histograms; only the counts return to the driver \\
+\end{longtable}
+
+Spark is lazy: transformations only build a plan, and the work runs when
+an action such as \texttt{count(\allowbreak{})} asks for a result.
+
+\hypertarget{cleaning-srccleaningpy}{%
+\section{\texorpdfstring{Cleaning
+(\texttt{src/\allowbreak{}cleaning.\allowbreak{}py})}{Cleaning (src/cleaning.py)}}\label{cleaning-srccleaningpy}}
+
+\texttt{clean\_\allowbreak{}candidates(\allowbreak{}raw)} builds the 52 candidate features with
+built-in column functions, without UDFs.
+
+\begin{longtable}[]{>{\raggedright\arraybackslash}p{\dimexpr 0.276\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.302\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.422\linewidth-2\tabcolsep\relax}}
+\toprule\noalign{}
+Task & Our function & Spark functions \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Price text to number & \texttt{\_\allowbreak{}parse\_\allowbreak{}price} &
+\texttt{regexp\_\allowbreak{}replace}, \texttt{cast} \\
+Bathrooms from text & \texttt{\_\allowbreak{}parse\_\allowbreak{}bathrooms} &
+\texttt{regexp\_\allowbreak{}extract}, \texttt{lower}, \texttt{contains},
+\texttt{when} / \texttt{otherwise} \\
+\texttt{t} / \texttt{f} flags to 1 / 0 & \texttt{\_\allowbreak{}t\_\allowbreak{}f\_\allowbreak{}to\_\allowbreak{}int} &
+\texttt{when} \\
+Distance to the center & \texttt{\_\allowbreak{}haversine\_\allowbreak{}km} & \texttt{radians},
+\texttt{sin}, \texttt{cos}, \texttt{asin}, \texttt{sqrt},
+\texttt{lit} \\
+Number of amenities & \texttt{\_\allowbreak{}count\_\allowbreak{}amenities} & \texttt{from\_\allowbreak{}json},
+\texttt{size} \\
+Review dates to days & \texttt{\_\allowbreak{}days\_\allowbreak{}before\_\allowbreak{}scrape} &
+\texttt{to\_\allowbreak{}date}, \texttt{datediff} \\
+License and host location groups & \texttt{\_\allowbreak{}license\_\allowbreak{}type},
+\texttt{\_\allowbreak{}host\_\allowbreak{}location\_\allowbreak{}group} & \texttt{rlike}, \texttt{startswith},
+\texttt{when} \\
+Price filter and label & \texttt{\_\allowbreak{}keep\_\allowbreak{}priced\_\allowbreak{}rows} &
+\texttt{filter}, \texttt{between}, \texttt{log} \\
+\end{longtable}
+
+Columns are added with \texttt{withColumn} and \texttt{withColumns}. The
+constants are fixed in the file, so cleaning learns nothing from the
+data.
+
+\hypertarget{feature-selection}{%
+\section{Feature selection}\label{feature-selection}}
+
+\begin{longtable}[]{>{\raggedright\arraybackslash}p{\dimexpr 0.321\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.157\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.522\linewidth-2\tabcolsep\relax}}
+\toprule\noalign{}
+Step & Functions & Spark tools \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Fit / validation split & \texttt{split\_\allowbreak{}for\_\allowbreak{}selection(\allowbreak{})} &
+\texttt{hash}, \texttt{abs}, \texttt{filter} \\
+Random Forest elimination (52 to 28) & \texttt{rf\_\allowbreak{}elimination(\allowbreak{})} &
+\texttt{Pipeline}, \texttt{Imputer}, \texttt{StringIndexer},
+\texttt{VectorAssembler}, \texttt{RandomForestRegressor},
+\texttt{featureImportances}, \texttt{RegressionEvaluator},
+\texttt{cache} / \texttt{unpersist} \\
+Selection rule (within 1\% of the best RMSE) &
+\texttt{choose\_\allowbreak{}features(\allowbreak{})} & pandas on the table of rounds \\
+Redundancy check & PCA notebook & \texttt{Correlation}, \texttt{PCA},
+\texttt{Summarizer}, \texttt{VectorSlicer} \\
+\end{longtable}
+
+The 22 and 21 feature sets lost more than the 1\% allowed, so both final
+models use the 28 features (\texttt{final\_\allowbreak{}candidate\_\allowbreak{}columns.\allowbreak{}py}).
+
+\hypertarget{split-tuning-and-evaluation}{%
+\section{Split, tuning and
+evaluation}\label{split-tuning-and-evaluation}}
+
+\begin{longtable}[]{>{\raggedright\arraybackslash}p{\dimexpr 0.219\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.167\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.615\linewidth-2\tabcolsep\relax}}
+\toprule\noalign{}
+Function & Where & What it does \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{split(\allowbreak{}df)} & \texttt{modeling.\allowbreak{}py} &
+\texttt{abs(\allowbreak{}hash(\allowbreak{}id))\ \%\ 10}: buckets 0-7 train, 8-9 test \\
+\texttt{build\_\allowbreak{}preprocessing(\allowbreak{})} & \texttt{preprocessing.\allowbreak{}py} & Returns
+the unfitted stages of section 5 \\
+\texttt{build\_\allowbreak{}pipeline(\allowbreak{})} & \texttt{modeling.\allowbreak{}py} & Adds the model to
+those stages in a \texttt{Pipeline} \\
+\texttt{baseline(\allowbreak{})} & \texttt{modeling.\allowbreak{}py} & \texttt{approxQuantile} for
+the train median, \texttt{lit} to predict it \\
+\texttt{evaluate(\allowbreak{})} & \texttt{modeling.\allowbreak{}py} & \texttt{exp} back to euros,
+then \texttt{RegressionEvaluator} (RMSE, MAE, R²) \\
+\texttt{describe(\allowbreak{})} & \texttt{modeling.\allowbreak{}py} & Prints what each fitted
+stage learned \\
+\texttt{tune(\allowbreak{})} & final notebook & \texttt{CrossValidator} with 3 folds,
+seed 42, on train \\
+\end{longtable}
+
+\texttt{train} and \texttt{test} are cached, because cross-validation
+reads the training set many times.
+
+\begin{longtable}[]{>{\raggedright\arraybackslash}p{\dimexpr 0.459\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.398\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.143\linewidth-2\tabcolsep\relax}}
+\toprule\noalign{}
+Model & Grid (\texttt{ParamGridBuilder}) & Chosen \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{LinearRegression} (Ridge) & \texttt{regParam}: 0.0001, 0.001,
+0.01, 0.1, 1.0 & 0.001 \\
+\texttt{RandomForestRegressor} (100 trees, \texttt{maxBins=\allowbreak{}64}) &
+\texttt{maxDepth}: 8, 12, 16 & 16 \\
+\end{longtable}
+
+Test results (\texttt{final\_\allowbreak{}comparison.\allowbreak{}csv}):
+
+\begin{longtable}[]{>{\raggedright\arraybackslash}p{\dimexpr 0.288\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.237\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.237\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.237\linewidth-2\tabcolsep\relax}}
+\toprule\noalign{}
+Model & MAE (€) & RMSE (€) & R² (log price) \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Baseline (median) & 132.3 & 194.7 & -0.001 \\
+Linear Regression & 76.4 & 125.9 & 0.703 \\
+Random Forest & 66.1 & 104.6 & 0.769 \\
+\end{longtable}
+
+\hypertarget{interpretation}{%
+\section{Interpretation}\label{interpretation}}
+
+\begin{longtable}[]{>{\raggedright\arraybackslash}p{\dimexpr 0.463\linewidth-2\tabcolsep\relax}>{\raggedright\arraybackslash}p{\dimexpr 0.537\linewidth-2\tabcolsep\relax}}
+\toprule\noalign{}
+Analysis & Spark tools \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Feature importances &
+\texttt{bestModel.\allowbreak{}stages{[}-1{]}.\allowbreak{}featureImportances} \\
+Predicted vs real price & \texttt{sample}, \texttt{toPandas} (about
+3,000 rows) \\
+Errors by arrondissement and room type & \texttt{groupBy}, \texttt{agg},
+\texttt{avg}, \texttt{abs}, \texttt{count}, \texttt{join},
+\texttt{orderBy} \\
+Bias by price range & \texttt{Bucketizer}, \texttt{groupBy},
+\texttt{collect} \\
+\end{longtable}
+
+Spark does the aggregations; only small results go to pandas and
+Matplotlib for the charts.
+
+\hypertarget{limits-of-our-spark-use}{%
+\section{Limits of our Spark use}\label{limits-of-our-spark-use}}
+
+\begin{itemize}
+\tightlist
+\item
+  The data is small for a cluster (about 40,000 cleaned rows), and the
+  containers share one computer, so we do not claim a speed-up.
+\item
+  We tune one hyperparameter per model.
+\end{itemize}
+
+\end{document}
