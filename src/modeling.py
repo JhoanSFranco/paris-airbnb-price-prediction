@@ -1,13 +1,10 @@
 # Modeling: split, baseline, pipeline (preprocessing + model), evaluation.
 
 # No feature list is imported here: the caller passes num_cols and cat_cols, so the same
-# code runs on the current 16, the 53 candidates, or FINAL_FEATURES.
+# code runs on the 16 domain features, the 52 candidates, or FINAL_FEATURES.
 
 # Expected input (output of the cleaning step): id (long), price (euros), label (log price)
 # + the feature columns.
-
-# Run from the project root:  python -m src.modeling [path/to/listings.csv]
-# 
 
 from pyspark.ml import Pipeline
 from pyspark.ml.evaluation import RegressionEvaluator
@@ -15,8 +12,8 @@ from pyspark.sql import DataFrame, functions as F
 
 from src.preprocessing import FEATURES_COL, build_preprocessing
 
-# Split rule 80% train / 20%  test
-# For example if we want 70% train / 30% test, we can change N_BUCKETS = 10 and TEST_FROM_BUCKET = 7
+# Split rule: 10 buckets, 0-7 -> train (80%), 8-9 -> test (20%).
+# For 70% / 30%, set TEST_FROM_BUCKET = 7.
 N_BUCKETS = 10 
 TEST_FROM_BUCKET = 8 
 
@@ -31,14 +28,14 @@ def split(df: DataFrame):
     """
     assert dict(df.dtypes)["id"] == "bigint", "id must be a long: hash(12345) != hash('12345')"
 
-    # add a bucket column and put a hash of the id for each column,
-    #   and then take the mod of the hash to get a number between 0 and N_BUCKETS-1
+    # Each row gets a bucket from 0 to 9, computed only from its own id:
+    # abs(hash(id)) % 10. Example: a listing whose hash is -1,234,567 -> 1,234,567 % 10 = 7 -> train.
     bucketed = df.withColumn("bucket", F.abs(F.hash("id")) % N_BUCKETS)
 
-    # the TRAIN set is all rows with bucket < TEST_FROM_BUCKET, the test set is the rest
+    # Train: buckets 0-7 (80% of the listings)
     train = bucketed.filter(F.col("bucket") < TEST_FROM_BUCKET).drop("bucket")
 
-    # the TEST set is all rows with bucket >= TEST_FROM_BUCKET, the test set is the rest
+    # Test: buckets 8-9 (20%), never used to fit or tune anything
     test = bucketed.filter(F.col("bucket") >= TEST_FROM_BUCKET).drop("bucket")
     return train, test
 
