@@ -230,7 +230,9 @@ def clean_candidates(raw: DataFrame) -> DataFrame:
 
 
 def clean(raw: DataFrame) -> DataFrame:
-    """
-    The 16 "domain hypothesis that are not candidates, only for examples"
+    """The 16 "domain hypothesis" features of docs/data_contract.md.
+
+    Same conversions as clean_candidates(), keeping only CONTRACT_COLUMNS.
+    Kept for comparison with FINAL_FEATURES (the 28 chosen by the RF elimination).
     """
     return clean_candidates(raw).select(CONTRACT_COLUMNS)

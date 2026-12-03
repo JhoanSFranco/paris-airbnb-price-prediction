@@ -70,8 +70,10 @@ We predict the nightly price of Airbnb listings in Paris from their characterist
    training set only.  
 8. **Evaluate once on the test set.** Baseline vs Linear Regression vs Random Forest, with RMSE, MAE and R²
    in euros (after `exp()`) and in log price. Tables in [`outputs/results/`](outputs/results/).  
-9. **Interpret.** Linear Regression coefficients and Random Forest feature importances (what drives the
-   price), predicted vs real price, and error analysis by price range, arrondissement and room type.  
+9. **Interpret.** Random Forest feature importances (what drives the price), predicted vs real price, and
+   error analysis by price range, arrondissement and room type. The Linear Regression coefficients are not
+   used for this: correlated features make them unstable (e.g. `availability_30` +0.17 but
+   `availability_90` −0.16).  
    Charts in [`outputs/figures/`](outputs/figures/).
 10. **Communicate.** Notebook with comments, slides, and a 7-minute talk followed by 5 minutes of questions.
 
