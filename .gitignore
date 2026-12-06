@@ -76,3 +76,5 @@ derby.log
 data/sample/*
 listings_sample.csv
 .Trash-1000/
+# Claude Code personal settings
+.claude/settings.local.json
