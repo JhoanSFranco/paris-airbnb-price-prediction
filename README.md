@@ -100,14 +100,24 @@ git clone https://github.com/JhoanSFranco/pipeline-spark-ML.git
 cd pipeline-spark-ML
 ```
 
-The datasets are not stored in git. Download `listings.csv` (detailed file, Paris) from
-<https://insideairbnb.com/fr/get-the-data/> and place it at:
+The datasets are not stored in git. Download our copy of the Inside Airbnb Paris file (snapshot scraped
+2026-09-18 to 2026-09-22) from this
+[Google Drive folder](https://drive.google.com/drive/folders/1JFNUDADQgEChicCLoF7fwE-McGtsyY7M?usp=sharing)
+and place its content in `data/`:
 
 ```text
-data/raw/listings.csv
+data/raw/listings.csv              # full file, 77,149 listings (FAST_MODE = False, official results)
+data/sample/listings_sample.csv    # 5,000-row sample (FAST_MODE = True, quick check)
 ```
 
-Optional: a small sample at `data/sample/listings_sample.csv` is used when a notebook has `FAST_MODE = True`.
+Use this copy rather than the Inside Airbnb website: the site replaces its snapshot every few months, and a
+newer file gives different numbers. To check that you have the right files (macOS: `shasum -a 256`,
+Linux: `sha256sum`):
+
+```text
+70e1131d63b357fd3b92321b51429808bb69d795d2884ca6da6b9d0275d86a4e  data/raw/listings.csv
+c0ca3ac86867df2d81f8d7859aad4dd7a1ad59b5320366b4555419d3b56fab5c  data/sample/listings_sample.csv
+```
 
 > The file has line breaks and doubled quotes inside text fields. Do not open and re-save it in an editor.
 > The notebooks read it with `multiLine=True` and `escape='"'`.
